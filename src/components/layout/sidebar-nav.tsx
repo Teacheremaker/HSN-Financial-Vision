@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Coins, LayoutDashboard, Sheet, Users, Euro, Wrench } from "lucide-react";
+import { Coins, Layers, LayoutDashboard, Sheet, Users, Euro, Wrench } from "lucide-react";
 
 import {
   SidebarMenu,
@@ -12,6 +12,7 @@ import {
 
 const links = [
   { href: "/", label: "Tableau de bord", icon: LayoutDashboard },
+  { href: "/scenarios", label: "Scénarios", icon: Layers },
   { href: "/entities", label: "Entités", icon: Users },
   { href: "/revenues", label: "Recettes", icon: Euro },
   { href: "/tariffs", label: "Tarifs", icon: Sheet },

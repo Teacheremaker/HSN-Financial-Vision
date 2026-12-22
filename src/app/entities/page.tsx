@@ -56,7 +56,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Header } from '@/components/layout/header';
-import type { Entity, ServiceSubscription, EntityType, MultiSelectOption, ServiceDefinition } from '@/types';
+import type { Entity, ServiceSubscription, EntityType, MultiSelectOption } from '@/types';
 import {
   Select,
   SelectContent,
@@ -64,21 +64,34 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { Label } from '@/components/ui/label';
+import { EntitiesSummary } from '@/components/entities/entities-summary';
 import { useEntityStore } from '@/hooks/use-entity-store';
 import { useServiceStore } from '@/hooks/use-service-store';
 import { useTariffStore } from '@/hooks/use-tariff-store';
+import { useScenarioStore } from '@/hooks/use-scenario-store';
 import { getTariffPriceForEntity } from '@/lib/projections';
 
-const EditableCell = ({ getValue, row, column, table }) => {
-  const initialValue = getValue();
+const EditableCell = ({
+  getValue,
+  row,
+  column,
+  table,
+}: {
+  getValue: () => unknown;
+  row: any;
+  column: any;
+  table: any;
+}) => {
+  const initialValue = getValue() as any;
   const tableMeta = table.options.meta as any;
   const isEditing = tableMeta?.editingRowId === row.id;
 
   if (!isEditing) {
     if (column.id === 'services') {
-      const services = getValue<ServiceSubscription[]>();
+      const services = getValue() as ServiceSubscription[];
       const { tariffs, serviceColorMap } = table.options.meta as any;
       if (!services || services.length === 0) {
         return <span className="text-muted-foreground">Aucun</span>;
@@ -106,7 +119,7 @@ const EditableCell = ({ getValue, row, column, table }) => {
       );
     }
     if (column.id === 'statut') {
-        const status = getValue<string>();
+        const status = getValue() as string;
         return (
             <Badge variant={status === 'Actif' ? 'default' : 'secondary'} className={status === 'Actif' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300' : ''}>
                 {status}
@@ -303,12 +316,14 @@ const parseCsv = (csvText: string): Entity[] => {
 
 
 export default function EntitiesPage() {
-  const { entities, setEntities, updateEntity, deleteEntity, addEntity } = useEntityStore();
+  const { entities, setEntities, updateEntity, deleteEntity, deleteEntities, addEntity } = useEntityStore();
   const { services: serviceDefinitions, getServiceNames } = useServiceStore();
   const { tariffs } = useTariffStore();
+  const { startYear } = useScenarioStore();
   
   const [sorting, setSorting] = React.useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([]);
+  const [rowSelection, setRowSelection] = React.useState<Record<string, boolean>>({});
   const [editingRowId, setEditingRowId] = React.useState<string | null>(null);
   const [openSelectId, setOpenSelectId] = React.useState<string | null>(null);
   const [pagination, setPagination] = React.useState<PaginationState>({
@@ -414,7 +429,32 @@ export default function EntitiesPage() {
     setEditingRowId(newId);
   }
 
-  const columns: ColumnDef<Entity>[] = React.useMemo(() => [
+  const columns = React.useMemo<ColumnDef<Entity>[]>(() => [
+    {
+      id: 'select',
+      header: ({ table }) => (
+        <div className="px-3 flex items-center justify-center">
+          <Checkbox
+            checked={
+              table.getIsAllPageRowsSelected() ||
+              (table.getIsSomePageRowsSelected() && 'indeterminate')
+            }
+            onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+            aria-label="Tout sélectionner"
+          />
+        </div>
+      ),
+      cell: ({ row }) => (
+        <div className="px-3 flex items-center justify-center">
+          <Checkbox
+            checked={row.getIsSelected()}
+            onCheckedChange={(value) => row.toggleSelected(!!value)}
+            aria-label="Sélectionner la ligne"
+          />
+        </div>
+      ),
+      enableSorting: false,
+    },
     {
       accessorKey: 'nom',
       header: ({ column }) => (
@@ -593,10 +633,12 @@ export default function EntitiesPage() {
     getFilteredRowModel: getFilteredRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     onPaginationChange: setPagination,
+    onRowSelectionChange: setRowSelection,
     state: {
       sorting,
       columnFilters,
       pagination,
+      rowSelection,
     },
     meta: {
       editingRowId,
@@ -634,6 +676,14 @@ export default function EntitiesPage() {
     }
 }, [serviceFilter, yearFilter, table]);
 
+  const selectedIds = table.getSelectedRowModel().rows.map((row) => row.original.id);
+
+  const handleBulkDelete = () => {
+    if (selectedIds.length === 0) return;
+    deleteEntities(selectedIds);
+    setRowSelection({});
+  };
+
   return (
     <div className="flex flex-col h-full">
         <input
@@ -646,7 +696,7 @@ export default function EntitiesPage() {
       <Header
         title="Gestion des entités"
         actions={
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={handleExport}>
               <Download className="mr-2 h-4 w-4" />
               Exporter
@@ -667,6 +717,7 @@ export default function EntitiesPage() {
         }
       />
       <main className="flex-1 space-y-4 p-4 md:p-8 pt-0">
+        <EntitiesSummary entities={entities} tariffs={tariffs} year={startYear} />
         <Card>
           <CardHeader>
             <CardTitle>Entités</CardTitle>
@@ -728,8 +779,19 @@ export default function EntitiesPage() {
                   ))}
                 </SelectContent>
               </Select>
+              {selectedIds.length > 0 && (
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={handleBulkDelete}
+                  className="sm:ml-auto"
+                >
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Supprimer la sélection ({selectedIds.length})
+                </Button>
+              )}
             </div>
-            <div className="rounded-md border">
+            <div className="rounded-md border overflow-x-auto">
               <Table>
                 <TableHeader>
                   {table.getHeaderGroups().map((headerGroup) => (

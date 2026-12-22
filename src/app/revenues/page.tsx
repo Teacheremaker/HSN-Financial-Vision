@@ -30,11 +30,15 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { useScenarioStore, type AdoptionRates, type Service } from "@/hooks/use-scenario-store";
+import { useScenarioStore, type Service } from "@/hooks/use-scenario-store";
 import { useServiceStore } from '@/hooks/use-service-store';
 import { useEntityStore } from "@/hooks/use-entity-store";
 import { useTariffStore } from "@/hooks/use-tariff-store";
-import { getTariffPriceForEntity } from "@/lib/projections";
+import {
+    calculateAnnualRevenue,
+    getProjectionYears,
+    getTariffPriceForEntity,
+} from "@/lib/projections";
 import { cn } from '@/lib/utils';
 
 type RevenueData = {
@@ -65,66 +69,33 @@ export default function RevenuesPage() {
     const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
     const [modalData, setModalData] = useState<{ year: number; service: string; details: ModalDetail[] } | null>(null);
 
-    const years = useMemo(() => {
-        if (startYear > endYear) return [];
-        return Array.from({ length: endYear - startYear + 1 }, (_, i) => startYear + i);
-    }, [startYear, endYear]);
-
+    const years = useMemo(
+        () => getProjectionYears(startYear, endYear),
+        [startYear, endYear]
+    );
 
     const revenueDataByService = useMemo(() => {
         const data: { [key: string]: RevenueData[] } = {};
 
         TABS.forEach(tab => {
-            const tabData: RevenueData[] = [];
-
-            years.forEach(year => {
-                let baseRevenue = 0;
-                let additionalRevenue = 0;
-
-                const servicesToCalculate = tab === 'Cumulé' ? serviceNames : [tab as Service];
-                
-                servicesToCalculate.forEach(service => {
-                    let serviceBaseRevenue = 0;
-                    let servicePotentialRevenue = 0;
-                    
-                    // Base revenue from active entities
-                    entities.filter(e => e.statut === 'Actif').forEach(entity => {
-                        const subscription = entity.services.find(s => s.name === service);
-                        if (subscription && year >= subscription.year) {
-                            const price = getTariffPriceForEntity(entity, service, tariffs);
-                            serviceBaseRevenue += price;
-                        }
-                    });
-
-                    // Potential revenue from inactive entities
-                    entities.filter(e => e.statut === 'Inactif').forEach(entity => {
-                        const subscription = entity.services.find(s => s.name === service);
-                        if (!subscription) {
-                            const price = getTariffPriceForEntity(entity, service, tariffs);
-                            servicePotentialRevenue += price;
-                        }
-                    });
-
-                    const serviceKey = service as keyof AdoptionRates;
-                    const adoptionRatePercent = scenario.adoptionRates[serviceKey] ?? 0;
-                    const serviceAdditionalRevenue = servicePotentialRevenue * (adoptionRatePercent / 100);
-
-                    baseRevenue += serviceBaseRevenue;
-                    additionalRevenue += serviceAdditionalRevenue;
+            const servicesToCalculate = tab === 'Cumulé' ? serviceNames : [tab as Service];
+            data[tab] = years.map(year => {
+                const summary = calculateAnnualRevenue({
+                    year,
+                    startYear,
+                    services: servicesToCalculate,
+                    entities,
+                    tariffs,
+                    scenario,
                 });
-                
-                const priceIncreaseFactor = Math.pow(1 + (scenario.priceIncrease / 100), year > startYear ? year - startYear : 0);
-                const finalBaseRevenue = baseRevenue * priceIncreaseFactor;
-                const finalAdditionalRevenue = additionalRevenue * priceIncreaseFactor;
 
-                tabData.push({
-                    year: year,
-                    baseRevenue: finalBaseRevenue,
-                    additionalRevenue: finalAdditionalRevenue,
-                    totalRevenue: finalBaseRevenue + finalAdditionalRevenue,
-                });
+                return {
+                    year,
+                    baseRevenue: summary.baseRevenue,
+                    additionalRevenue: summary.adoptionRevenue,
+                    totalRevenue: summary.totalRevenue,
+                };
             });
-            data[tab] = tabData;
         });
 
         return data;

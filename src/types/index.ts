@@ -60,19 +60,6 @@ export type OperationalCost = {
 export type MultiSelectOption = MultiSelectOptionPrimitive;
 
 export type ServiceDefinition = {
-    name: string;
-    color: string;
-<<<<<<< HEAD
-<<<<<<< HEAD
+  name: string;
+  color: string;
 };
-
-    
-=======
-    colorClass: string;
-};
->>>>>>> 4ab641b (avoir la possibilité de créer un nouveau service et que celui ci soit re)
-=======
-};
-
-    
->>>>>>> a3ccb67 (quand on ajoute un nouveau service pouvoir définir une couleur au choix)
