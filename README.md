@@ -49,7 +49,7 @@ npm install
 Configurer les variables d'environnement :
 Créez un fichier `.env.local` à la racine du projet et ajoutez vos clés d'API, notamment pour les services Google AI (Genkit).
 ```
-GOOGLE_API_KEY=VOTRE_CLE_API_ICI
+GEMINI_API_KEY=VOTRE_CLE_API_ICI
 ```
 
 4.Lancer l'application Next.js :
@@ -63,7 +63,7 @@ Ce projet est configuré pour un déploiement automatique sur Netlify.
 1. Poussez votre code sur un dépôt Git (GitHub, GitLab, etc.).
 2. Créez un nouveau site sur Netlify et connectez-le à votre dépôt.
 3. Netlify détectera automatiquement le fichier `netlify.toml` et construira le projet.
-4. **Important :** N'oubliez pas d'ajouter vos variables d'environnement (comme `GOOGLE_API_KEY`) dans les paramètres de votre site sur Netlify (`Site settings > Build & deploy > Environment`).
+4. **Important :** N'oubliez pas d'ajouter vos variables d'environnement (comme `GEMINI_API_KEY`) dans les paramètres de votre site sur Netlify (`Site settings > Build & deploy > Environment`).
 
 Structure du Projet
 

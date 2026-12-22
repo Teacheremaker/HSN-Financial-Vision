@@ -17,11 +17,15 @@ next-env.d.ts
 out
 
 # Fichiers de configuration locaux
+.env
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
 
-# Fichiers système
+# Fichiers système et artifacts temporaires
 .DS_Store
 Thumbs.db
+pglite-debug.log
+.modified
+tsconfig.tsbuildinfo
