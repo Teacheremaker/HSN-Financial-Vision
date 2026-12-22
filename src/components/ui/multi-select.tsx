@@ -54,7 +54,6 @@ const MultiSelect = React.forwardRef<HTMLButtonElement, MultiSelectProps>(
             role="combobox"
             aria-expanded={open}
             className={cn("w-full justify-between h-auto min-h-8", className)}
-            onClick={() => onOpenChange?.(!open)}
           >
               <div className="flex gap-1 flex-wrap">
               {selectedOptions.length > 0 ? (
@@ -89,11 +88,11 @@ const MultiSelect = React.forwardRef<HTMLButtonElement, MultiSelectProps>(
                   <CommandItem
                     key={option.value}
                     value={option.value}
-                    onSelect={(currentValue) => {
-                      if (selected.includes(currentValue)) {
-                        onChange(selected.filter((item) => item !== currentValue));
+                    onSelect={() => {
+                      if (selected.includes(option.value)) {
+                        onChange(selected.filter((item) => item !== option.value));
                       } else {
-                        onChange([...selected, currentValue]);
+                        onChange([...selected, option.value]);
                       }
                     }}
                   >
