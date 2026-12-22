@@ -2,8 +2,18 @@ import type { Entity, OperationalCost, Tariff } from '@/types';
 
 export type AdoptionRates = Record<string, number>;
 
+export type AdoptionMilestones = Record<string, Record<number, number>>;
+
+export type CostAllocationMode = 'equal' | 'revenue' | 'population' | 'custom';
+
+export type CostAllocationConfig = {
+  mode: CostAllocationMode;
+  customWeights?: Record<string, number>;
+};
+
 export type ScenarioParams = {
   adoptionRates: AdoptionRates;
+  adoptionMilestones?: AdoptionMilestones;
   priceIncrease: number;
   indexationRate: number;
 };
@@ -68,6 +78,30 @@ export function getCompoundFactor(ratePercent: number, year: number, startYear: 
   return Math.pow(1 + ratePercent / 100, elapsed);
 }
 
+/**
+ * Resolves the effective adoption rate (%) for a service in a given year.
+ * If adoptionMilestones are defined for that service, uses the latest milestone <= year,
+ * otherwise falls back to the flat adoptionRates[service].
+ */
+export function resolveAdoptionRateForYear(
+  scenario: ScenarioParams,
+  service: string,
+  year: number
+): number {
+  const serviceMilestones = scenario.adoptionMilestones?.[service];
+  if (serviceMilestones) {
+    const milestoneYears = Object.keys(serviceMilestones)
+      .map(Number)
+      .filter((y) => !Number.isNaN(y) && y <= year)
+      .sort((a, b) => a - b);
+    if (milestoneYears.length > 0) {
+      const latestYear = milestoneYears[milestoneYears.length - 1];
+      return serviceMilestones[latestYear] ?? 0;
+    }
+  }
+  return scenario.adoptionRates[service] ?? 0;
+}
+
 function matchEntityType(category: string): string {
   const cat = category.toLowerCase();
   if (cat.includes("communauté d'agglo")) return "communauté d'agglo";
@@ -98,10 +132,7 @@ export function getTariffPriceForEntity(entity: Entity, serviceName: string, all
       return categoryType === typeToMatch && populationMatches(t);
     });
 
-  // Pass 1: Direct match on the entity's specific type.
   let matchedTariff = findLogic(entityTypeLower);
-
-  // Pass 2: Fallback to 'Autre' category if no direct match exists.
   if (!matchedTariff) {
     matchedTariff = findLogic('autre');
   }
@@ -151,7 +182,7 @@ export function calculateAnnualServiceRevenue(params: {
     }
   }
 
-  const adoptionRate = (scenario.adoptionRates[service] ?? 0) / 100;
+  const adoptionRate = resolveAdoptionRateForYear(scenario, service, year) / 100;
   const baseRevenue = rawBaseRevenue * priceIncreaseFactor;
   const adoptionRevenue = rawPotentialRevenue * adoptionRate * priceIncreaseFactor;
 
@@ -224,7 +255,6 @@ export function calculateOperationalCostForYear(params: {
     return cost.annualCost || 0;
   }
 
-  // Fixe or Variable: apply annual indexation
   const indexationFactor = getCompoundFactor(indexationRate, year, startYear);
   return (cost.annualCost || 0) * indexationFactor;
 }
@@ -248,6 +278,48 @@ export function calculateAnnualCosts(params: {
     );
 }
 
+export function calculateGlobalAllocationShares(params: {
+  services: string[];
+  allocation?: CostAllocationConfig;
+  revenuesByService?: Record<string, number>;
+  populationsByService?: Record<string, number>;
+}): Record<string, number> {
+  const { services, allocation, revenuesByService, populationsByService } = params;
+  const shares: Record<string, number> = {};
+  if (services.length === 0) return shares;
+
+  const mode = allocation?.mode ?? 'equal';
+
+  const normalizeWeights = (raw: Record<string, number>) => {
+    const total = services.reduce((sum, s) => sum + Math.max(0, raw[s] ?? 0), 0);
+    if (total <= 0) {
+      services.forEach((s) => {
+        shares[s] = 1 / services.length;
+      });
+      return shares;
+    }
+    services.forEach((s) => {
+      shares[s] = Math.max(0, raw[s] ?? 0) / total;
+    });
+    return shares;
+  };
+
+  if (mode === 'revenue' && revenuesByService) {
+    return normalizeWeights(revenuesByService);
+  }
+  if (mode === 'population' && populationsByService) {
+    return normalizeWeights(populationsByService);
+  }
+  if (mode === 'custom' && allocation?.customWeights) {
+    return normalizeWeights(allocation.customWeights);
+  }
+
+  services.forEach((s) => {
+    shares[s] = 1 / services.length;
+  });
+  return shares;
+}
+
 export function calculateServiceProfitability(params: {
   years: number[];
   startYear: number;
@@ -256,11 +328,16 @@ export function calculateServiceProfitability(params: {
   tariffs: Tariff[];
   costs: OperationalCost[];
   scenario: ScenarioParams;
+  allocation?: CostAllocationConfig;
 }): ServiceProfitabilityPoint[] {
-  const { years, startYear, services, entities, tariffs, costs, scenario } = params;
+  const { years, startYear, services, entities, tariffs, costs, scenario, allocation } = params;
+
+  const populationsByService: Record<string, number> = {};
+  services.forEach((service) => {
+    populationsByService[service] = calculateCoveredPopulation(entities, service);
+  });
 
   return years.flatMap((year) => {
-    // Properly respect amortization windows and avoid indexing amortization items on Global costs
     const globalCostForYear = calculateAnnualCosts({
       year,
       startYear,
@@ -268,18 +345,32 @@ export function calculateServiceProfitability(params: {
       serviceFilter: 'Global',
       indexationRate: scenario.indexationRate,
     });
-    const allocatedGlobalCost = services.length > 0 ? globalCostForYear / services.length : 0;
 
-    return services.map((service) => {
-      const revenue = calculateAnnualServiceRevenue({
+    const serviceRevenues = services.map((service) =>
+      calculateAnnualServiceRevenue({
         year,
         startYear,
         service,
         entities,
         tariffs,
         scenario,
-      });
+      })
+    );
 
+    const revenuesByService: Record<string, number> = {};
+    services.forEach((service, idx) => {
+      revenuesByService[service] = serviceRevenues[idx].totalRevenue;
+    });
+
+    const shares = calculateGlobalAllocationShares({
+      services,
+      allocation,
+      revenuesByService,
+      populationsByService,
+    });
+
+    return services.map((service, idx) => {
+      const revenue = serviceRevenues[idx];
       const serviceSpecificCost = calculateAnnualCosts({
         year,
         startYear,
@@ -287,7 +378,7 @@ export function calculateServiceProfitability(params: {
         serviceFilter: service,
         indexationRate: scenario.indexationRate,
       });
-
+      const allocatedGlobalCost = globalCostForYear * (shares[service] ?? 0);
       const totalCost = serviceSpecificCost + allocatedGlobalCost;
 
       return {
@@ -332,7 +423,7 @@ export function calculateSubscriptionRate(params: {
   const servicesForAdoption = serviceFilter === ALL_SERVICES_LABEL ? services : [serviceFilter];
 
   for (const service of servicesForAdoption) {
-    const adoptionRate = (scenario.adoptionRates[service] ?? 0) / 100;
+    const adoptionRate = resolveAdoptionRateForYear(scenario, service, year) / 100;
     const potentialForService = potentialSubscribers.filter(
       (e) => !e.services.some((s) => s.name === service)
     );
@@ -379,8 +470,9 @@ export function calculateServiceBreakEven(params: {
   tariffs: Tariff[];
   costs: OperationalCost[];
   scenario: ScenarioParams;
+  allocation?: CostAllocationConfig;
 }): ServiceBreakEven[] {
-  const { years, startYear, services, entities, tariffs, costs, scenario } = params;
+  const { years, startYear, services, entities, tariffs, costs, scenario, allocation } = params;
   const rows = calculateServiceProfitability({
     years,
     startYear,
@@ -389,6 +481,7 @@ export function calculateServiceBreakEven(params: {
     tariffs,
     costs,
     scenario,
+    allocation,
   });
 
   const lastYear = years.length > 0 ? years[years.length - 1] : startYear;
@@ -475,3 +568,87 @@ export function calculateEntitiesSummary(params: {
   };
 }
 
+export type ScenarioVarianceBreakdown = {
+  baseResult: number;
+  targetResult: number;
+  priceEffect: number;
+  adoptionEffect: number;
+  costEffect: number;
+  totalDelta: number;
+};
+
+/**
+ * Decomposes the net result difference between scenario A (baseline) and scenario B (target)
+ * into: price effect, adoption effect, and cost effect.
+ */
+export function calculateScenarioVariance(params: {
+  year: number;
+  startYear: number;
+  services: string[];
+  entities: Entity[];
+  tariffs: Tariff[];
+  costs: OperationalCost[];
+  baseScenario: ScenarioParams;
+  targetScenario: ScenarioParams;
+}): ScenarioVarianceBreakdown {
+  const { year, startYear, services, entities, tariffs, costs, baseScenario, targetScenario } = params;
+
+  const revBase = calculateAnnualRevenue({
+    year,
+    startYear,
+    services,
+    entities,
+    tariffs,
+    scenario: baseScenario,
+  }).totalRevenue;
+
+  const revAdoptionOnly = calculateAnnualRevenue({
+    year,
+    startYear,
+    services,
+    entities,
+    tariffs,
+    scenario: {
+      ...baseScenario,
+      adoptionRates: targetScenario.adoptionRates,
+      adoptionMilestones: targetScenario.adoptionMilestones,
+    },
+  }).totalRevenue;
+
+  const revTarget = calculateAnnualRevenue({
+    year,
+    startYear,
+    services,
+    entities,
+    tariffs,
+    scenario: targetScenario,
+  }).totalRevenue;
+
+  const costBase = calculateAnnualCosts({
+    year,
+    startYear,
+    costs,
+    serviceFilter: ALL_SERVICES_LABEL,
+    indexationRate: baseScenario.indexationRate,
+  });
+
+  const costTarget = calculateAnnualCosts({
+    year,
+    startYear,
+    costs,
+    serviceFilter: ALL_SERVICES_LABEL,
+    indexationRate: targetScenario.indexationRate,
+  });
+
+  const baseResult = revBase - costBase;
+  const targetResult = revTarget - costTarget;
+
+  return {
+    baseResult,
+    targetResult,
+    adoptionEffect: revAdoptionOnly - revBase,
+    priceEffect: revTarget - revAdoptionOnly,
+    costEffect: -(costTarget - costBase),
+    totalDelta: targetResult - baseResult,
+  };
+}

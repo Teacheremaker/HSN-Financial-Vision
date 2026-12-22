@@ -3,9 +3,11 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { OperationalCost } from '@/types';
 import { initialCosts } from '@/data/costs';
+import type { CostAllocationConfig } from '@/lib/projections';
 
 type State = {
   costs: OperationalCost[];
+  allocation: CostAllocationConfig;
 };
 
 type Actions = {
@@ -14,12 +16,14 @@ type Actions = {
   addCost: (cost: OperationalCost) => void;
   deleteCost: (id: string) => void;
   deleteCostsByService: (serviceName: string) => void;
+  setAllocation: (allocation: CostAllocationConfig) => void;
 };
 
 export const useCostStore = create<State & Actions>()(
   persist(
     (set) => ({
       costs: initialCosts,
+      allocation: { mode: 'equal', customWeights: {} },
       setCosts: (costs) => set({ costs }),
       updateCost: (id, field, value) =>
         set((state) => ({
@@ -39,6 +43,7 @@ export const useCostStore = create<State & Actions>()(
         set((state) => ({
           costs: state.costs.filter((cost) => cost.service !== serviceName),
         })),
+      setAllocation: (allocation) => set({ allocation }),
     }),
     {
       name: 'hsn-costs-v1',

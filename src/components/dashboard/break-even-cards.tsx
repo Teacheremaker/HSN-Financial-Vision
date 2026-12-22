@@ -33,7 +33,7 @@ export function BreakEvenCards() {
   const { services } = useServiceStore();
   const { entities } = useEntityStore();
   const { tariffs } = useTariffStore();
-  const { costs } = useCostStore();
+  const { costs, allocation } = useCostStore();
 
   const metrics = useMemo(() => {
     const years = getProjectionYears(startYear, endYear);
@@ -46,13 +46,14 @@ export function BreakEvenCards() {
       tariffs,
       costs,
       scenario,
+      allocation,
     });
     const colorMap = new Map(services.map((s) => [s.name, s.color]));
     return breakEvenList.map((item) => ({
       ...item,
       color: colorMap.get(item.service) ?? '#0077b6',
     }));
-  }, [scenario, startYear, endYear, services, entities, tariffs, costs]);
+  }, [scenario, startYear, endYear, services, entities, tariffs, costs, allocation]);
 
   return (
     <Card>

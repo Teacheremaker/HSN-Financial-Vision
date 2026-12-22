@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AreaChart,
   Area,
@@ -13,9 +15,11 @@ import {
 import {
   ArrowUpRight,
   Copy,
+  FileText,
   Layers,
   Lock,
   Plus,
+  Sparkles,
   Star,
   Trash2,
   Unlock,
@@ -43,8 +47,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { ScenarioGoalsPanel } from "@/components/scenarios/scenario-goals-panel";
+import { ScenarioMilestonesPanel } from "@/components/scenarios/scenario-milestones-panel";
 import { ScenarioOverviewTab } from "@/components/scenarios/scenario-overview-tab";
 import { ScenarioRating } from "@/components/scenarios/scenario-rating";
+import { ScenarioVariancePanel } from "@/components/scenarios/scenario-variance-panel";
+import { ScenarioWhatIfPanel } from "@/components/scenarios/scenario-what-if-panel";
 import { useToast } from "@/hooks/use-toast";
 import {
   SCENARIO_COLORS,
@@ -77,6 +84,7 @@ const formatEuro = (value: number) =>
 
 export default function ScenariosPage() {
   const { toast } = useToast();
+  const router = useRouter();
   const {
     scenario: activeScenario,
     startYear: activeStartYear,
@@ -181,6 +189,23 @@ export default function ScenariosPage() {
     });
   };
 
+  const handleOptimizeGoalsWithAi = (saved: SavedScenario) => {
+    loadScenario(saved.id);
+    const goalLines = saved.goals.map(
+      (g) => `- ${g.label} (cible: ${g.targetValue}, année: ${g.year})`
+    );
+    const prefillText =
+      goalLines.length > 0
+        ? `Objectifs à atteindre pour « ${saved.name} » :\n${goalLines.join("\n")}`
+        : `Optimiser le scénario « ${saved.name} » (${saved.startYear}–${saved.endYear}).`;
+    try {
+      window.sessionStorage.setItem("hsn-ai-prefill-goals", prefillText);
+    } catch {
+      // Ignore storage errors
+    }
+    router.push("/#ai-optimizer");
+  };
+
   const miniChartData = useMemo(() => {
     if (!currentSaved) return [];
     const years = getProjectionYears(
@@ -215,13 +240,20 @@ export default function ScenariosPage() {
       <Header
         title="Scénarios & Objectifs"
         actions={
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm">
-                <Plus className="mr-2 h-4 w-4" />
-                Nouveau scénario
-              </Button>
-            </DropdownMenuTrigger>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link href="/scenarios/report">
+                <FileText className="mr-2 h-4 w-4" />
+                Fiche PDF
+              </Link>
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm">
+                  <Plus className="mr-2 h-4 w-4" />
+                  Nouveau scénario
+                </Button>
+              </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuLabel>Créer un onglet</DropdownMenuLabel>
               <DropdownMenuItem onClick={handleCreateFromActive}>
@@ -243,7 +275,8 @@ export default function ScenariosPage() {
                 Scénario ambitieux
               </DropdownMenuItem>
             </DropdownMenuContent>
-          </DropdownMenu>
+            </DropdownMenu>
+          </div>
         }
       />
 
@@ -325,15 +358,24 @@ export default function ScenariosPage() {
 
         {/* Active Tab Content */}
         {!currentSaved ? (
-          <ScenarioOverviewTab
-            scenarios={savedScenarios}
-            services={serviceNames}
-            entities={entities}
-            tariffs={tariffs}
-            costs={costs}
-            onOpenScenario={(id) => setActiveTab(id)}
-            onActivateScenario={handleActivate}
-          />
+          <div className="space-y-4">
+            <ScenarioOverviewTab
+              scenarios={savedScenarios}
+              services={serviceNames}
+              entities={entities}
+              tariffs={tariffs}
+              costs={costs}
+              onOpenScenario={(id) => setActiveTab(id)}
+              onActivateScenario={handleActivate}
+            />
+            <ScenarioVariancePanel
+              scenarios={savedScenarios}
+              services={serviceNames}
+              entities={entities}
+              tariffs={tariffs}
+              costs={costs}
+            />
+          </div>
         ) : (
           <div className="space-y-4">
             {/* Tab Toolbar */}
@@ -410,6 +452,15 @@ export default function ScenariosPage() {
                   >
                     <Copy className="mr-1.5 h-4 w-4" />
                     Dupliquer
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleOptimizeGoalsWithAi(currentSaved)}
+                  >
+                    <Sparkles className="mr-1.5 h-4 w-4 text-primary" />
+                    Objectifs → IA
                   </Button>
                   <Button
                     type="button"
@@ -608,6 +659,16 @@ export default function ScenariosPage() {
                     </ChartContainer>
                   </CardContent>
                 </Card>
+
+                <ScenarioMilestonesPanel
+                  savedScenario={currentSaved}
+                  services={serviceDefinitions}
+                  onUpdateMilestones={(adoptionMilestones) =>
+                    updateSavedScenario(currentSaved.id, {
+                      scenario: { adoptionMilestones },
+                    })
+                  }
+                />
               </div>
 
               {/* Right: Linked goals & Rating/Notes */}
@@ -631,6 +692,13 @@ export default function ScenariosPage() {
                   onUpdate={(patch) =>
                     updateSavedScenario(currentSaved.id, patch)
                   }
+                />
+
+                <ScenarioWhatIfPanel
+                  savedScenario={currentSaved}
+                  services={serviceNames}
+                  entities={entities}
+                  tariffs={tariffs}
                 />
               </div>
             </div>

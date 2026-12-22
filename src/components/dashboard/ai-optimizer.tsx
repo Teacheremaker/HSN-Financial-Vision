@@ -223,6 +223,19 @@ export function AiOptimizer() {
     },
   });
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const prefill = window.sessionStorage.getItem("hsn-ai-prefill-goals");
+      if (prefill) {
+        form.setValue("constraints", prefill);
+        window.sessionStorage.removeItem("hsn-ai-prefill-goals");
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+  }, [form]);
+
   const handleTestConnection = async () => {
     setTestState({ status: "testing" });
     try {

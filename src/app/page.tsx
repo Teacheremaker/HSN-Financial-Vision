@@ -1,6 +1,7 @@
 import { AiOptimizer } from "@/components/dashboard/ai-optimizer";
 import { BreakEvenCards } from "@/components/dashboard/break-even-cards";
 import { DashboardExportButton } from "@/components/dashboard/dashboard-export-button";
+import { DataAuditCard } from "@/components/dashboard/data-audit-card";
 import { KpiCards } from "@/components/dashboard/kpi-cards";
 import { MainChart } from "@/components/dashboard/main-chart";
 import { ProfitabilityProjection } from "@/components/dashboard/profitability-projection";
@@ -34,7 +35,8 @@ export default function DashboardPage() {
         </div>
         <BreakEvenCards />
         <ScenarioComparator />
-        <div className="grid gap-4">
+        <DataAuditCard />
+        <div id="ai-optimizer" className="grid gap-4">
           <div className="max-w-4xl mx-auto w-full">
             <AiOptimizer />
           </div>

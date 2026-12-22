@@ -8,6 +8,7 @@ export type AdoptionRates = Record<string, number>;
 
 export type Scenario = {
   adoptionRates: AdoptionRates;
+  adoptionMilestones?: Record<string, Record<number, number>>;
   priceIncrease: number;
   indexationRate: number;
 };

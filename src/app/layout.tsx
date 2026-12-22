@@ -11,6 +11,7 @@ import {
   SidebarProvider,
 } from '@/components/ui/sidebar';
 import { SidebarNav } from '@/components/layout/sidebar-nav';
+import { CommandPalette } from '@/components/layout/command-palette';
 import { ThemeProvider } from '@/components/layout/theme-provider';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { Toaster } from '@/components/ui/toaster';
@@ -87,8 +88,9 @@ export default function RootLayout({
       </head>
       <body className={cn('font-body antialiased min-h-screen w-full bg-background text-foreground flex')}>
         <ThemeProvider />
+        <CommandPalette />
         <SidebarProvider defaultOpen>
-          <Sidebar variant="inset" side="left" collapsible="icon" className="border-r">
+          <Sidebar variant="inset" side="left" collapsible="icon" className="border-r print:hidden">
             <SidebarHeader className="p-4">
               <div className="flex items-center gap-2">
                 <HsnLogo />

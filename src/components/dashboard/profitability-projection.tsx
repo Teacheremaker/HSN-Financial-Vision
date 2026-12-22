@@ -31,6 +31,7 @@ import { useEntityStore } from '@/hooks/use-entity-store';
 import { useTariffStore } from '@/hooks/use-tariff-store';
 import { useCostStore } from '@/hooks/use-cost-store';
 import { calculateServiceProfitability, getProjectionYears } from '@/lib/projections';
+import { GlobalAllocationControl } from '@/components/dashboard/global-allocation-control';
 
 const CustomTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
@@ -60,7 +61,7 @@ export function ProfitabilityProjection() {
   const { services: serviceDefinitions } = useServiceStore();
   const { entities } = useEntityStore();
   const { tariffs } = useTariffStore();
-  const { costs } = useCostStore();
+  const { costs, allocation } = useCostStore();
 
   const [selectedYear, setSelectedYear] = React.useState<number>(startYear);
   const [activeTab, setActiveTab] = React.useState('synthesis');
@@ -93,8 +94,9 @@ export function ProfitabilityProjection() {
         tariffs,
         costs,
         scenario,
+        allocation,
       }),
-    [scenario, entities, costs, tariffs, startYear, years, allServices]
+    [scenario, entities, costs, tariffs, startYear, years, allServices, allocation]
   );
 
   const synthesisChartData = React.useMemo(
@@ -188,7 +190,8 @@ export function ProfitabilityProjection() {
           Exporter (XLSX)
         </Button>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <GlobalAllocationControl />
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="grid w-full grid-cols-2 md:w-[400px]">
             <TabsTrigger value="synthesis">Synthèse Annuelle</TabsTrigger>
